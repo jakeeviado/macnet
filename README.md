@@ -1,35 +1,30 @@
 ## Introduction
 
-**MACnet** (Multi-language Analysis & Code Network) is a command-line tool used for multi-language code analysis. It flags risks and bugs to assist manual code reviews, particularly on AI-assisted codebases.
+MACnet (Multi-language Analysis & Code Network) is a small tool that scans code and points out files that look suspicious, so a person can take a closer look. It was made mainly for reviewing code that may have been written with AI help.
 
-MACnet Supports:
+It doesn't decide who wrote the code. It only flags files that deserve a second look.
 
-- **Languages:** Python, Java, JS/TS, Go, Rust, C/C++, Ruby, PHP, C#, Kotlin, and Swift.
-- **Analysis Engine:** Uses both heuristic checks and an ONNX machine learning model.
-- **Detection Profiles:** `loose` for everyday code review, `strict` for assessments and other settings that need deeper evidence. [See Profiles](#profiles)
-- **Dataset Management:** Runs offline; includes tools to collect and label local results to retrain models. [See Machine Learning Documentation](model)
-- **Pipeline & Workflow Support:** Integrates with GitHub Actions, GitLab CI, and Jenkins. Features Git diff scanning and build gating.
-- **Configuration:** Managed via .macnet.yaml or CLI flags. [See Sample YAML file](.macnet.example.yaml)
+**works with:** Python, Java, JavaScript/TypeScript, Go, Rust, C/C++, Ruby, PHP, C#, Kotlin, and Swift.
 
----
+### How it works
 
-MACnet parses source code and computes a normalized vector (a list of numbers representing different code traits, scaled from 0.0 to 1.0) across various Risk Signals via pkg/analyzer/signals/. These extracted feature weights are passed directly to an ONNX (an open format used to run machine learning models across different backends) Random Forest model (model.onnx) to classify code quality and detect AI-generated vs. human-written patterns.
+MACnet looks at each file for habits that often show up in AI-written code, like:
 
-**The currently active heuristic signals are subject to fine-tuning and expansion over time.**
+| What it looks for | What it means |
+| :-- | :-- |
+| Too many comments | Lots of comments compared to actual code |
+| Bland names | Vague names like `temp` or `data` |
+| Repeated code | The same chunks appearing again and again |
+| Simple structure | Very little branching or decision-making in the code |
+| Very even formatting | Spacing and indentation that are unusually uniform |
+| Comments that repeat the code | A comment that just says what the next line already says |
+| Emojis | Emojis in code or messages |
+| Perfectly sorted lists | Names lined up in exact alphabetical order |
+| Too much error handling | More safety checks than actual work |
 
-| Signal                   | Description                                      |
-| :----------------------- | :----------------------------------------------- |
-| `comment_density`        | Comment-to-code ratio.                           |
-| `generic_naming`         | Use of placeholder names (e.g., `temp`, `data`). |
-| `repetitive_patterns`    | File-level code duplication.                     |
-| `code_complexity`        | Control flow density.                            |
-| `formatting_consistency` | Indentation/style uniformity.                    |
-| `comment_redundancy`     | Comments that mirror code logic.                 |
-| `emoji_sentiment`        | Presence of non-standard emojis.                 |
-| `identifier_order`       | Suspiciously perfect alphabetical ordering.      |
-| `defensive_ratio`        | Ratio of error handling to functional logic.     |
+Each file gets a score from 0 to 1. The higher the score, the more it's worth a look. By default, files scoring 0.70 or above are flagged. The list of checks may change as the tool improves.
 
----
+It can also use a trained model to help with scoring. Everything runs on your own computer, with no internet needed.
 
 ### In Action
 
@@ -127,123 +122,71 @@ Review is recommended for flagged files.
 ================================================================================
 ```
 
-A signal listed under `Not evaluated` could not judge its input (for example, a file that is too short). That is different from a signal that ran and found nothing.
+If a check can't judge a file (for example, it's too short), the report says "Not evaluated" instead of pretending the file passed.
 
-**Common Usage Examples or Workflows & Combinations:**
+### Basic use
 
 ```bash
-./macnet
-
-# Scan current directory
+# Scan the current folder
 ./macnet scan --path .
 
-# Scan with specific threshold
+# Scan a specific folder
+./macnet scan --path ./src
+
+# Only flag files scoring 0.8 or higher
 ./macnet scan --path ./src --threshold 0.8
 
-# Scan specific language/s
+# Only scan certain languages
 ./macnet scan --path . --languages python,javascript
 
-# Output as JSON
+# Show more detail about why files were flagged
+./macnet scan --path . --verbose
+
+# Get results in JSON format (for other tools)
 ./macnet scan --path . --json
 
-# Fail build if high-risk patterns are detected above threshold
+# Make the scan fail if risky files are found (useful for automated checks)
 ./macnet scan --path . --fail-on-detection --threshold 0.75
 
-# Strict profile (adds repo-baseline and history signals)
-./macnet scan --path . --profile strict --verbose
-
-# Scan only what this branch changed, strict profile
-./macnet scan --git-diff origin/main --profile strict --verbose
-
-# Collect training data for Machine Learning Model (directory should be ready inside the project)
-./macnet scan --path ./examples/flagged --collect --label flagged
-./macnet scan --path ./examples/human --collect --label human
-
-# Hybrid Mode (Default when --model is provided)
-# Blends ML probability with heuristic patterns using a weighted average.
-./macnet scan --path . --model ./model/model.onnx --ml-weight 0.7 --verbose
-
-# Heuristics Only
-# Ignores the ML model entirely and looks for raw code patterns.
-./macnet scan --path . --no-ml --verbose
-
-# ML Only
-# Forces the detector to rely primarily on the model. 
-./macnet scan --path . --ml-only --model ./model/model.onnx --verbose
+# Only scan files changed on your branch
+./macnet scan --git-diff origin/main
 ```
 
 **Flags:**
-- `--path, -p` - Path to scan (default: current directory)
-- `--languages, -l` - Comma-separated list of languages to scan
-- `--profile` - Detection profile: `loose` (default) or `strict`
-- `--threshold, -t` - Detection threshold 0.0-1.0 (default: 0.7, or the default of the selected profile)
-- `--fail-on-detection` - Exit with error code if a risky code is detected
-- `--exclude` - Paths or glob patterns to exclude from scanning (for example `vendor`, `*.pb.go`, `src/gen`)
-- `--verbose` - Verbose output with detailed signals
-- `--json` - Output results in JSON format
-- `--collect` - Save scan results to local training CSV (not supported together with `--git-diff`)
-- `--label` - Label for training data: 'flagged' or 'human'
-- `--model` - Path to ONNX model file
-- `--no-ml` - Disable ML inference (heuristics only)
-- `--ml-only` - Use ML only (requires `--model`; fails if the model cannot be loaded)
-- `--ml-weight` - Weight given to ML score (0.0-1.0)
-- `--git-diff` - Scan only files changed since the merge-base with the specified branch (committed changes, `<branch>...HEAD`)
 
-`--no-ml` and `--ml-only` cannot be combined.
+- `--path` – What to scan (default: the current folder)
+- `--languages` – Which languages to check
+- `--profile` – `loose` or `strict` (see below)
+- `--threshold` – How high a score has to be to get flagged (0.0 to 1.0)
+- `--exclude` – Skip certain folders or files, like `vendor` or `*.pb.go`
+- `--verbose` – Show more detail
+- `--json` – Output results as JSON
+- `--fail-on-detection` – Return an error if anything is flagged
+- `--git-diff` – Only scan files changed since you branched off
+- `--no-ml` – Don't use the trained model, use the basic checks only
+- `--ml-only` – Use only the trained model
+- `--model` – Path to the model file
+- `--ml-weight` – How much the model counts compared to the basic checks (0.0 to 1.0)
+- `--collect` and `--label` – Save results so you can train your own model (can't be used with `--git-diff`)
 
----
+You can't use `--no-ml` and `--ml-only` together.
 
-### Profiles
+### Two levels of checking
 
-| Profile  | Signals that run                                                                   | Typical use                                                      |
-| :------- | :--------------------------------------------------------------------------------- | :--------------------------------------------------------------- |
-| `loose`  | File-level signals and cheap diff signals                                          | Everyday code review, CI on pull requests                        |
-| `strict` | Everything in `loose`, plus repo-baseline, git-history and author-baseline signals | Assessments and other higher-scrutiny review (academic or other) |
+| Level | What it checks | Good for |
+| :-- | :-- | :-- |
+| `loose` (default) | The files themselves and the lines you changed | Everyday reviews and pull requests |
+| `strict` | Everything in loose, plus how the file compares to the rest of the project and its history | Assessments or other situations that need a closer look |
 
-Notes:
+Good to know:
 
-- `strict` needs full git history. In CI, check out with `fetch-depth: 0` (GitHub Actions), `GIT_DEPTH: "0"` (GitLab CI), or fetch the full history in Jenkins. On a shallow clone MACnet warns and skips the history-based signals.
-- Diff-level signals are **advisory**. They are shown in the report as evidence for a reviewer, and they never fail a build, even in `strict`.
-- Signals that depend on a repo or author baseline are planned in stages; [HEURISTICS.md](HEURISTICS.md) tracks which are active.
+- `strict` needs the project's full history. In automated setups, make sure the full history is downloaded. If it isn't, MACnet will warn you and skip the history checks.
+- Checks on changed lines are only advice for the reviewer. They never cause a failure on their own, even in `strict`.
+- Some of the project-wide checks are still being built. [HEURISTICS.md](HEURISTICS.md) lists which ones are active.
 
----
+### Using it in automated checks
 
-### Configuration
-
-Settings can live in a `.macnet.yaml` file in the project root. A flag on the command line always wins over the file, and the file wins over the built-in default. See [.macnet.example.yaml](.macnet.example.yaml) for every option.
-
-```yaml
-profile: strict
-threshold: 0.75
-exclude:
-    - vendor
-    - "*_test.go"
-fail_on_detection: true
-```
-
-| YAML key            | Flag                  |
-| :------------------ | :-------------------- |
-| `profile`           | `--profile`           |
-| `threshold`         | `--threshold`         |
-| `languages`         | `--languages`         |
-| `exclude`           | `--exclude`           |
-| `fail_on_detection` | `--fail-on-detection` |
-| `verbose`           | `--verbose`           |
-| `json`              | `--json`              |
-| `model`             | `--model`             |
-| `ml_weight`         | `--ml-weight`         |
-| `no_ml`             | `--no-ml`             |
-| `ml_only`           | `--ml-only`           |
-
-Flags that describe a single run (`--path`, `--git-diff`, `--collect`, `--label`) are flag-only.
-
----
-
-### The easy way to use this
-
-CI/CD Integration (Github Actions, GitLab CI, and Jenkins)
-
-**GitHub Actions**
+MACnet works with GitHub Actions, GitLab CI, and Jenkins.
 
 ```yaml
 name: MACnet
@@ -300,21 +243,11 @@ pipeline {
 }
 ```
 
-**Option for Git Diff Scanning (for CI/CD)**
+### Installing
 
-```bash
-# Scan only files changed in PR
-./macnet scan --git-diff origin/main --threshold 0.75
+Download the latest version for Linux or Windows from the [Releases](https://github.com/jakeeviado/macnet/releases) page.
 
-# Same, with the strict profile (needs full git history)
-./macnet scan --git-diff origin/main --profile strict --threshold 0.75
-```
-
-`--git-diff` compares your branch against the merge-base with the given branch, so changes that landed on the base branch after you branched are not counted as yours. Uncommitted changes are not included. Diff signals look at the lines your change added, not at the whole file.
-
-**Local Installation**
-
-You can also download the latest pre-compiled binaries from the [Releases](https://github.com/jakeeviado/macnet/releases) page and install them directly to your machine (supported on Linux & Windows), or clone the project and build it from source:
+Or build it yourself:
 
 ```bash
 git clone https://github.com/jakeeviado/macnet.git
@@ -322,14 +255,12 @@ cd macnet
 go build
 ```
 
----
+### Please note
 
-### Disclaimer
-MACnet is an aid for code quality and review; it is not intended to determine authorship or replace human judgment. Results are probabilistic and may include false positives. This applies to both profiles: `strict` reports more evidence, not a verdict, and its output should not be used as the sole basis for an academic, hiring, or disciplinary decision.
+MACnet is a helper for reviewing code. It can't prove who wrote something, and it shouldn't replace a person's judgment. Its results are educated guesses and will sometimes flag code that's perfectly fine. That's true for both levels. `strict` gives you more evidence, not a final answer. Please don't use it as the only reason for an academic, hiring, or disciplinary decision.
 
-This is a hobby and personal project
+This is a personal hobby project.
 
 ### License
-Licensed under the MIT License - see [LICENSE](LICENSE) file for details.
 
-Open Sourced - You are free to fork, modify, distribute, and train your own ONNX model on this.
+MIT License. See the [LICENSE](LICENSE) file. You're free to copy, change, share, and train your own model with it.
