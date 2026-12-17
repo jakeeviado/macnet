@@ -13,7 +13,6 @@ var genericNamingMeta = signal.SignalMeta{
 	Scope:       signal.ScopeFile,
 	Class:       signal.ClassLexical,
 	Tier:        signal.TierFile,
-	MinProfile:  signal.ProfileLoose,
 	Weight:      1.0,
 }
 

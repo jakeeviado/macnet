@@ -3,10 +3,8 @@ package signal
 // Scope is what a signal analyzes.
 type Scope string
 
-// Signal analyzes this two types
 const (
 	ScopeFile Scope = "file"
-	ScopeDiff Scope = "diff"
 )
 
 // Class is what a signal measures.
@@ -32,14 +30,6 @@ const (
 	TierAuthor              // T4: author baseline
 )
 
-// Profile is a detection strictness level. Ordered: strict includes loose.
-type Profile int
-
-const (
-	ProfileLoose Profile = iota
-	ProfileStrict
-)
-
 // Status says whether a signal actually ran.
 type Status string
 
@@ -56,13 +46,9 @@ type SignalMeta struct {
 	Scope       Scope   `json:"scope"`
 	Class       Class   `json:"class"`
 	Tier        Tier    `json:"tier"`
-	MinProfile  Profile `json:"min_profile"` // lowest profile that runs it
-	Advisory    bool    `json:"advisory"`    // warn-only, never gates a build
-	Weight      float64 `json:"weight"`      // contribution to the blended score
+	Advisory    bool    `json:"advisory"` // warn-only, never gates a build
+	Weight      float64 `json:"weight"`   // contribution to the blended score
 }
-
-// ActiveIn reports whether the signal runs under profile p.
-func (m SignalMeta) ActiveIn(p Profile) bool { return p >= m.MinProfile }
 
 // Evidence is one concrete finding behind a signal.
 type Evidence struct {

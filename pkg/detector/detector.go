@@ -19,7 +19,7 @@ type Detector struct {
 func New(config DetectorConfiguration) (*Detector, error) {
 	d := &Detector{
 		detectorConfig: config,
-		analyzer:       analyzer.New(config.Profile),
+		analyzer:       analyzer.New(),
 	}
 
 	if config.IsMLOnly && (!config.UseML || config.ModelPath == "") {

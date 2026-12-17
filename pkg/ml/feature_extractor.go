@@ -14,7 +14,7 @@
 //
 // # MISSING VALUES
 //
-// A signal that was skipped, disabled by the active profile, or never ran is
+// A signal that was skipped or never ran is
 // encoded as Missing (-1), NOT 0. A score of 0 means "ran and found nothing".
 // Treating the two the same would teach the model that short or unsupported
 // files are clean. Missing signals are excluded from the aggregate statistics.

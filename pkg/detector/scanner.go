@@ -5,19 +5,8 @@ import (
 	"os"
 	"sync"
 
-	"macnet/pkg/analyzer/signals"
 	"macnet/pkg/signal"
 )
-
-// DiffScanResults aggregates results from a git diff evaluation.
-type DiffScanResults struct {
-	FilesChanged int
-	Additions    int
-	Deletions    int
-	Signals      []signal.Signal
-	FinalScore   float64
-	IsFlagged    bool
-}
 
 // Concurrently scans a slice of target file paths using a bounded worker pool
 // and returns aggregated scan results and statistics.
@@ -115,23 +104,6 @@ func (d *Detector) scanFile(path string) FileResult {
 	}
 
 	return result
-}
-
-// ScanDiff evaluates a git diff changeset instead of individual files.
-func (d *Detector) ScanDiff(files []signals.FileDiff, stats signals.DiffStats) (*DiffScanResults, error) {
-	diffSignals := d.analyzer.AnalyzeDiff(files, stats)
-
-	maxScore := calculateHeuristicMaxScore(diffSignals)
-
-	report := &DiffScanResults{
-		FilesChanged: stats.FilesChanged,
-		Additions:    stats.Additions,
-		Deletions:    stats.Deletions,
-		Signals:      diffSignals,
-		FinalScore:   maxScore,
-		IsFlagged:    maxScore >= d.detectorConfig.Threshold,
-	}
-	return report, nil
 }
 
 // Evaluates a list of heuristic signals and returns the highest individual risk score.

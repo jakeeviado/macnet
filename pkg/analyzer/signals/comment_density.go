@@ -12,7 +12,6 @@ var commentDensityMeta = signal.SignalMeta{
 	Scope:       signal.ScopeFile,
 	Class:       signal.ClassStylistic,
 	Tier:        signal.TierFile,
-	MinProfile:  signal.ProfileLoose,
 	Weight:      1.0,
 }
 
