@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bufio"
 	"bytes"
 	"fmt"
 	"io/fs"
@@ -11,10 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"macnet/pkg/analyzer/signals"
 	"macnet/pkg/detector"
 	"macnet/pkg/reporter"
-	"macnet/pkg/signal"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -33,16 +30,7 @@ var (
 	noML         bool
 	mlOnly       bool
 	mlWeight     float64
-	profileName  string
 )
-
-// defaultThreshold is used when --threshold is not given explicitly.
-// Both profiles start at the previous global default. Set strict from a
-// measured false-positive rate on known-human code, not from a guess.
-var defaultThreshold = map[signal.Profile]float64{
-	signal.ProfileLoose:  0.70,
-	signal.ProfileStrict: 0.70,
-}
 
 var supportedExts = map[string]bool{
 	".py":    true, // Python
@@ -71,10 +59,6 @@ var scanCmd = &cobra.Command{
 	Short: "Scan code for elevated-risk patterns",
 	Long: `Scan source code files for patterns that may indicate elevated risk in AI-assisted workflows.
 
-Profiles:
-  loose   file-level signals plus cheap diff signals (default)
-  strict  adds repo-baseline, history and author-baseline signals
-
 Examples:
   # Scan current directory
   macnet scan --path .
@@ -84,9 +68,6 @@ Examples:
 
   # Scan the changes on this branch against main
   macnet scan --git-diff origin/main --threshold 0.75
-
-  # Strict profile for assessments (needs full git history in CI)
-  macnet scan --git-diff origin/main --profile strict
 
   # Fail CI build if high-risk patterns detected
   macnet scan --path . --fail-on-detection --threshold 0.8`,
@@ -98,7 +79,7 @@ func init() {
 
 	scanCmd.Flags().StringVarP(&scanPath, "path", "p", ".", "path to scan")
 	scanCmd.Flags().StringSliceVarP(&languages, "languages", "l", []string{}, "languages to scan (e.g., python,java,go)")
-	scanCmd.Flags().Float64VarP(&threshold, "threshold", "t", 0.7, "detection threshold (0.0-1.0); defaults per profile")
+	scanCmd.Flags().Float64VarP(&threshold, "threshold", "t", 0.7, "detection threshold (0.0-1.0)")
 	scanCmd.Flags().BoolVar(&failOnDetect, "fail-on-detection", false, "exit with error code if high-risk patterns are detected")
 	scanCmd.Flags().StringSliceVar(&excludePaths, "exclude", []string{}, "paths or patterns to exclude from scanning (e.g., vendor, *.pb.go, src/gen)")
 	scanCmd.Flags().StringVar(&gitDiff, "git-diff", "", "scan only files changed since the merge-base with the given branch")
@@ -108,71 +89,44 @@ func init() {
 	scanCmd.Flags().BoolVar(&noML, "no-ml", false, "disable ML inference (heuristics only)")
 	scanCmd.Flags().BoolVar(&mlOnly, "ml-only", false, "use ML only (fail if model not available)")
 	scanCmd.Flags().Float64Var(&mlWeight, "ml-weight", 0.7, "weight given to ML score (0.0-1.0)")
-	scanCmd.Flags().StringVar(&profileName, "profile", "loose", "detection profile: 'loose' or 'strict'")
-
 	scanCmd.MarkFlagsMutuallyExclusive("no-ml", "ml-only")
-
-	// Lets `profile: strict` in .macnet.yaml work; the flag still wins.
-	_ = viper.BindPFlag("profile", scanCmd.Flags().Lookup("profile"))
-}
-
-// parseProfile converts the flag value into a signal.Profile.
-func parseProfile(name string) (signal.Profile, error) {
-	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "", "loose":
-		return signal.ProfileLoose, nil
-	case "strict":
-		return signal.ProfileStrict, nil
-	default:
-		return 0, fmt.Errorf("invalid --profile %q: must be 'loose' or 'strict'", name)
-	}
 }
 
 // validateFlags fails fast, before any scanning work happens.
-func validateFlags() (signal.Profile, error) {
-	profile, err := parseProfile(viper.GetString("profile"))
-	if err != nil {
-		return 0, err
-	}
+func validateFlags() error {
 	if threshold < 0 || threshold > 1 {
-		return 0, fmt.Errorf("--threshold must be between 0.0 and 1.0, got %.2f", threshold)
+		return fmt.Errorf("--threshold must be between 0.0 and 1.0, got %.2f", threshold)
 	}
 	if mlWeight < 0 || mlWeight > 1 {
-		return 0, fmt.Errorf("--ml-weight must be between 0.0 and 1.0, got %.2f", mlWeight)
+		return fmt.Errorf("--ml-weight must be between 0.0 and 1.0, got %.2f", mlWeight)
 	}
 	if mlOnly && modelPath == "" {
-		return 0, fmt.Errorf("--ml-only requires --model")
+		return fmt.Errorf("--ml-only requires --model")
 	}
 	if trainingData {
 		if label != "flagged" && label != "human" {
-			return 0, fmt.Errorf("please specify --label as 'flagged' or 'human' when using --collect")
+			return fmt.Errorf("please specify --label as 'flagged' or 'human' when using --collect")
 		}
 		if gitDiff != "" {
-			return 0, fmt.Errorf("--collect is not supported together with --git-diff (training data is file-level)")
+			return fmt.Errorf("--collect is not supported together with --git-diff (training data is file-level)")
 		}
 	}
-	return profile, nil
+	return nil
 }
 
 func runScan(cmd *cobra.Command, args []string) error {
 	verbose := viper.GetBool("verbose")
 	jsonOutput := viper.GetBool("json")
 
-	profile, err := validateFlags()
-	if err != nil {
+	if err := validateFlags(); err != nil {
 		return err
 	}
 	// Flags are valid from here on, so runtime failures (including
 	// --fail-on-detection) should not dump the usage text.
 	cmd.SilenceUsage = true
 
-	if !cmd.Flags().Changed("threshold") {
-		threshold = defaultThreshold[profile]
-	}
-
 	if verbose {
 		fmt.Fprintf(os.Stderr, "Scanning path: %s\n", scanPath)
-		fmt.Fprintf(os.Stderr, "Profile: %s\n", strings.ToLower(profileName))
 		fmt.Fprintf(os.Stderr, "Threshold: %.2f\n", threshold)
 		if len(languages) > 0 {
 			fmt.Fprintf(os.Stderr, "Languages: %v\n", languages)
@@ -188,7 +142,6 @@ func runScan(cmd *cobra.Command, args []string) error {
 		UseML:        !noML && modelPath != "",
 		MLWeight:     mlWeight,
 		IsMLOnly:     mlOnly,
-		Profile:      profile,
 	})
 	if err != nil {
 		return err
@@ -200,42 +153,23 @@ func runScan(cmd *cobra.Command, args []string) error {
 		if verbose {
 			fmt.Fprintf(os.Stderr, "Analyzing git diff against: %s\n", gitDiff)
 		}
-		if profile == signal.ProfileStrict && isShallowRepo() {
-			fmt.Fprintln(os.Stderr, "Warning: shallow clone detected; history-based signals will be skipped (use full history, e.g. fetch-depth: 0)")
-		}
-
-		fileDiffs, diffStats, err := getGitDiffContext(gitDiff, excludePaths)
+		paths, err := changedFiles(gitDiff, excludePaths)
 		if err != nil {
-			return fmt.Errorf("failed to get git diff context: %w", err)
+			return fmt.Errorf("failed to list changed files: %w", err)
 		}
 
-		if verbose {
-			fmt.Fprintf(os.Stderr, "Diff stats: +%d, -%d across %d files\n",
-				diffStats.Additions, diffStats.Deletions, diffStats.FilesChanged)
-		}
-
-		if len(fileDiffs) == 0 {
+		if len(paths) == 0 {
 			fmt.Fprintln(os.Stderr, "No supported files changed; nothing to scan")
 			results = &detector.ScanResults{}
 		} else {
-			paths := make([]string, 0, len(fileDiffs))
-			for _, fd := range fileDiffs {
-				paths = append(paths, fd.Path)
+			if verbose {
+				fmt.Fprintf(os.Stderr, "Found %d changed files to scan\n", len(paths))
 			}
 
-			// Per-file results come from the normal file-level scan, so each
-			// file keeps its own score instead of sharing one diff-wide score.
 			results, err = det.ScanFiles(paths)
 			if err != nil {
 				return fmt.Errorf("scan failed: %w", err)
 			}
-
-			// Diff-level signals are reported separately and are advisory.
-			diffResult, err := det.ScanDiff(fileDiffs, diffStats)
-			if err != nil {
-				return fmt.Errorf("git diff scan failed: %w", err)
-			}
-			results.DiffSignals = diffResult.Signals
 		}
 	} else {
 		files, err := collectFiles(scanPath, excludePaths)
@@ -263,8 +197,6 @@ func runScan(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Only file-level results gate the build. Diff-level signals are
-	// advisory until their false-positive rates have been measured.
 	hasDetections := results.HasDetections(threshold)
 
 	rep := reporter.New(reporter.Config{
@@ -386,92 +318,31 @@ func git(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-func isShallowRepo() bool {
-	out, err := git("rev-parse", "--is-shallow-repository")
-	return err == nil && out == "true"
-}
-
-// getGitDiffContext diffs HEAD against the merge-base with base (the
-// three-dot form), so changes that landed on base after this branch forked
-// do not show up as if this branch had reverted them.
-//
-// Each FileDiff holds only the lines this change ADDED, not the whole file,
-// so diff signals judge the change and not the code that was already there.
-// Paths are relative to the current directory, and only files under it are
-// included. Uncommitted working-tree changes are not part of the diff.
-func getGitDiffContext(base string, exclude []string) ([]signals.FileDiff, signals.DiffStats, error) {
+// changedFiles returns the supported source files that differ between HEAD and
+// its merge-base with base (the three-dot form), so changes that landed on base
+// after this branch forked are ignored. Files that were only renamed or moved
+// are left out. Paths are relative to the current directory, and only files
+// under it are included. Uncommitted changes are not included.
+func changedFiles(base string, exclude []string) ([]string, error) {
 	out, err := git(
-		"-c", "core.quotepath=off",
-		"diff", "-U0", "--no-color", "--no-ext-diff",
-		"--diff-filter=ACMR", "--relative",
+		"diff", "--name-only", "-z", "-M100%",
+		"--diff-filter=ACM", "--relative",
 		base+"...HEAD",
 	)
 	if err != nil {
-		return nil, signals.DiffStats{}, err
+		return nil, err
 	}
-	return parseUnifiedDiff(out, exclude)
-}
 
-// parseUnifiedDiff extracts per-file added lines and overall add/delete
-// counts from `git diff -U0` output, keeping only supported, non-excluded
-// source files. Statistics cover those files only, so lockfiles, vendored
-// code, and docs do not skew the addition/deletion ratio.
-func parseUnifiedDiff(diff string, exclude []string) ([]signals.FileDiff, signals.DiffStats, error) {
-	var (
-		files []signals.FileDiff
-		stats signals.DiffStats
-
-		current  string
-		added    []string
-		keep     bool
-		inHunk   bool
-		fileAdds int
-		fileDels int
-	)
-
-	flush := func() {
-		if keep && current != "" {
-			files = append(files, signals.FileDiff{
-				Path:    current,
-				Content: strings.Join(added, "\n"),
-			})
-			stats.Additions += fileAdds
-			stats.Deletions += fileDels
-			stats.FilesChanged++
+	var files []string
+	for _, name := range strings.Split(out, "\x00") {
+		if !isSupportedFile(name) || isExcluded(name, exclude) {
+			continue
 		}
-		current, added, keep, inHunk, fileAdds, fileDels = "", nil, false, false, 0, 0
-	}
-
-	sc := bufio.NewScanner(strings.NewReader(diff))
-	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
-
-	for sc.Scan() {
-		line := sc.Text()
-		switch {
-		case strings.HasPrefix(line, "diff --git "):
-			flush()
-
-		// File header. Only valid before the first hunk, because inside a
-		// hunk a line starting with "+++" is just an added line.
-		case !inHunk && strings.HasPrefix(line, "+++ "):
-			name := strings.TrimSpace(line[4:])
-			if name != "/dev/null" {
-				current = strings.TrimPrefix(name, "b/")
-				keep = isSupportedFile(current) && !isExcluded(current, exclude)
-			}
-
-		case strings.HasPrefix(line, "@@"):
-			inHunk = true
-
-		case inHunk && strings.HasPrefix(line, "+"):
-			added = append(added, line[1:])
-			fileAdds++
-
-		case inHunk && strings.HasPrefix(line, "-"):
-			fileDels++
+		// Empty files (e.g. __init__.py) have nothing to score.
+		if info, err := os.Stat(name); err == nil && info.Size() == 0 {
+			continue
 		}
+		files = append(files, name)
 	}
-	flush()
-
-	return files, stats, sc.Err()
+	return files, nil
 }

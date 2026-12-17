@@ -12,7 +12,6 @@ var repetitivePatternsMeta = signal.SignalMeta{
 	Scope:       signal.ScopeFile,
 	Class:       signal.ClassStructural,
 	Tier:        signal.TierFile,
-	MinProfile:  signal.ProfileLoose,
 	Weight:      1.0,
 }
 

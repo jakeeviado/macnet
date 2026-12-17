@@ -31,9 +31,8 @@ It can also use a trained model to help with scoring. Everything runs on your ow
 MACnet scans and detects.
 
 ```
-> ./macnet scan --path ./examples --profile strict --verbose
+> ./macnet scan --path ./examples --verbose
 Scanning path: ./examples
-Profile: strict
 Threshold: 0.70
 Found 7 files to scan
 
@@ -156,7 +155,6 @@ If a check can't judge a file (for example, it's too short), the report says "No
 
 - `--path` – What to scan (default: the current folder)
 - `--languages` – Which languages to check
-- `--profile` – `loose` or `strict` (see below)
 - `--threshold` – How high a score has to be to get flagged (0.0 to 1.0)
 - `--exclude` – Skip certain folders or files, like `vendor` or `*.pb.go`
 - `--verbose` – Show more detail
@@ -170,19 +168,6 @@ If a check can't judge a file (for example, it's too short), the report says "No
 - `--collect` and `--label` – Save results so you can train your own model (can't be used with `--git-diff`)
 
 You can't use `--no-ml` and `--ml-only` together.
-
-### Two levels of checking
-
-| Level | What it checks | Good for |
-| :-- | :-- | :-- |
-| `loose` (default) | The files themselves and the lines you changed | Everyday reviews and pull requests |
-| `strict` | Everything in loose, plus how the file compares to the rest of the project and its history | Assessments or other situations that need a closer look |
-
-Good to know:
-
-- `strict` needs the project's full history. In automated setups, make sure the full history is downloaded. If it isn't, MACnet will warn you and skip the history checks.
-- Checks on changed lines are only advice for the reviewer. They never cause a failure on their own, even in `strict`.
-- Some of the project-wide checks are still being built. [HEURISTICS.md](HEURISTICS.md) lists which ones are active.
 
 ### Using it in automated checks
 
@@ -215,7 +200,7 @@ jobs:
 macnet:
   stage: test
   variables:
-    GIT_DEPTH: "0"   # full history, needed for --profile strict and --git-diff
+    GIT_DEPTH: "0"   # full history, needed for --git-diff
   script:
     - curl -L https://github.com/jakeeviado/macnet/releases/latest/download/macnet-linux-amd64 -o macnet
     - chmod +x macnet

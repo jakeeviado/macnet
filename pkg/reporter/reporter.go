@@ -22,7 +22,7 @@ const (
 	reviewFraction = 0.6
 
 	// maxEvidencePerSignal caps how many evidence entries are printed per
-	// signal in text mode, so a diff signal that lists many files stays readable.
+	// signal in text mode, so a signal with many findings stays readable.
 	maxEvidencePerSignal = 5
 
 	// jsonSchemaVersion is bumped whenever the JSON output shape changes.
