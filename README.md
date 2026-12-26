@@ -1,10 +1,10 @@
 ## Introduction
 
-MACnet (Multi-language Analysis & Code Network) is a small tool that scans code and points out files that look suspicious, so a person can take a closer look. It was made mainly for reviewing code that may have been written with AI help.
+**MACnet (Multi-language Analysis & Code Network)** is a small tool that scans code and points out files that look suspicious, so a person can take a closer look. It was made mainly for reviewing code that may have been written with AI help.
 
 It doesn't decide who wrote the code. It only flags files that deserve a second look.
 
-**works with:** Python, Java, JavaScript/TypeScript, Go, Rust, C/C++, Ruby, PHP, C#, Kotlin, and Swift.
+Works with: Python, Java, JavaScript/TypeScript, Go, Rust, C/C++, Ruby, PHP, C#, Kotlin, and Swift.
 
 ### How it works
 
@@ -26,7 +26,7 @@ Each file gets a score from 0 to 1. The higher the score, the more it's worth a 
 
 It can also use a trained model to help with scoring. Everything runs on your own computer, with no internet needed.
 
-### In Action
+### Preview
 
 MACnet scans and detects.
 
@@ -242,7 +242,7 @@ go build
 
 ### Please note
 
-MACnet is a helper for reviewing code. It can't prove who wrote something, and it shouldn't replace a person's judgment. Its results are educated guesses and will sometimes flag code that's perfectly fine. That's true for both levels. `strict` gives you more evidence, not a final answer. Please don't use it as the only reason for an academic, hiring, or disciplinary decision.
+MACnet is a helper for reviewing code. It can't prove who wrote something, and it shouldn't replace a person's judgment. Its results are educated guesses and will sometimes flag code that's perfectly fine. Please don't use it as the only reason for an academic, hiring, or disciplinary decision.
 
 This is a personal hobby project.
 
