@@ -2,6 +2,8 @@
 
 **MACnet (Multi-language Analysis & Code Network)** is a small tool that scans code and points out files that look suspicious, so a person can take a closer look. It was made mainly for reviewing code that may have been written with AI help.
 
+MACnet's design is loosely inspired by Counter-Strike's anti-cheat pipeline, specifically VACnet 3.0 and its VACNet Labeling Portal where automated systems flag anomalies and collect human-labeled data rather than handing out blind verdicts.
+
 It doesn't decide who wrote the code. It only flags files that deserve a second look.
 
 Works with: Python, Java, JavaScript/TypeScript, Go, Rust, C/C++, Ruby, PHP, C#, Kotlin, and Swift.
