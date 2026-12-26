@@ -4,6 +4,8 @@
 
 It doesn't decide who wrote the code. It only flags files that deserve a second look.
 
+MACnet's design is loosely inspired by Counter-Strike's anti-cheat pipeline, specifically VACnet 3.0 and its VACNet Labeling Portal where automated systems flag anomalies and collect human-labeled data rather than handing out blind verdicts.
+
 Works with: Python, Java, JavaScript/TypeScript, Go, Rust, C/C++, Ruby, PHP, C#, Kotlin, and Swift.
 
 ### How it works
@@ -24,7 +26,8 @@ MACnet looks at each file for habits that often show up in AI-written code, like
 
 Each file gets a score from 0 to 1. The higher the score, the more it's worth a look. By default, files scoring 0.70 or above are flagged. The list of checks may change as the tool improves.
 
-It can also use a trained model to help with scoring. Everything runs on your own computer, with no internet needed.
+### Built-in Data Collection & ML Training (ONNX)
+MACnet includes a built-in loop for collecting labeled samples and training custom models exported in ONNX format so you can improve scoring on your own codebase without sending code anywhere. Everything runs locally, with no internet needed. See the [ml package](/model) for the training script and guide.
 
 ### Preview
 
